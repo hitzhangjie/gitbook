@@ -27,6 +27,7 @@ type Builder struct {
 	template   *template.Template
 	md         goldmark.Markdown
 	searchDocs []searchDoc
+	plantuml   *plantumlRenderer
 }
 
 // NavItem represents a navigation item
@@ -97,11 +98,14 @@ func NewBuilder(bookRoot, outputDir string) (*Builder, error) {
 		),
 	)
 
+	plantumlOpts := plantUMLOptionsFromConfig(b.Config)
+
 	return &Builder{
 		Book:      b,
 		OutputDir: absOutput,
 		template:  tmpl,
 		md:        md,
+		plantuml:  newPlantUMLRenderer(plantumlOpts, b.Root, absOutput),
 	}, nil
 }
 
@@ -264,19 +268,19 @@ func (b *Builder) generateChapters(chapters []book.Chapter, basePath string, nav
 			continue
 		}
 
+		// Generate HTML page path
+		// chapter.Path is already a relative path from book root (e.g., "4-basics/README.md")
+		// So we should use it directly without basePath
+		htmlPath := strings.TrimSuffix(chapter.Path, filepath.Ext(chapter.Path)) + ".html"
+
 		// Convert markdown to HTML
-		html, err := b.markdownToHTML(string(content))
+		html, err := b.markdownToHTML(string(content), htmlPath)
 		if err != nil {
 			return fmt.Errorf("failed to convert markdown: %w", err)
 		}
 
 		// Extract TOC from HTML to ensure IDs match exactly with goldmark's generated IDs
 		toc := b.extractTOCFromHTML(html)
-
-		// Generate HTML page path
-		// chapter.Path is already a relative path from book root (e.g., "4-basics/README.md")
-		// So we should use it directly without basePath
-		htmlPath := strings.TrimSuffix(chapter.Path, filepath.Ext(chapter.Path)) + ".html"
 		outputPath := filepath.Join(b.OutputDir, htmlPath)
 		relPath := htmlPath
 		b.addSearchDoc(chapter.Title, htmlPageURL(chapter.Path), html, chapter.Path)
@@ -335,7 +339,7 @@ func (b *Builder) generateIndex() error {
 	var content template.HTML
 	var toc []TOCItem
 	if data, err := os.ReadFile(readmePath); err == nil {
-		html, err := b.markdownToHTML(string(data))
+		html, err := b.markdownToHTML(string(data), "index.html")
 		if err == nil {
 			content = template.HTML(html)
 			toc = b.extractTOCFromHTML(html)
@@ -380,7 +384,10 @@ func (b *Builder) generateIndex() error {
 	return os.WriteFile(filepath.Join(b.OutputDir, "index.html"), []byte(fullHTML), 0644)
 }
 
-func (b *Builder) markdownToHTML(md string) (string, error) {
+func (b *Builder) markdownToHTML(md string, pagePath string) (string, error) {
+	if b.plantuml != nil && b.plantuml.opts.enabled {
+		md = fencePlantUMLBlocks(md)
+	}
 	source := []byte(md)
 	reader := text.NewReader(source)
 	doc := b.md.Parser().Parse(reader)
@@ -400,7 +407,11 @@ func (b *Builder) markdownToHTML(md string) (string, error) {
 	if err := b.md.Renderer().Render(&buf, source, doc); err != nil {
 		return "", err
 	}
-	return buf.String(), nil
+	out := buf.String()
+	if b.plantuml != nil {
+		out = b.plantuml.renderDiagramHTML(out, pagePath)
+	}
+	return out, nil
 }
 
 // rewriteMarkdownDestination turns an in-book markdown link into the generated HTML page.

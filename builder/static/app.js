@@ -1334,3 +1334,60 @@ function notifyGitbookPage() {
     });
 })();
 
+
+// PlantUML 源码复制（实验特性）：事件委托，兼容热重载替换后的 DOM
+(function() {
+    function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function(resolve, reject) {
+            var textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.top = '-1000px';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                if (document.execCommand('copy')) {
+                    resolve();
+                } else {
+                    reject(new Error('copy failed'));
+                }
+            } catch (e) {
+                reject(e);
+            }
+            document.body.removeChild(textarea);
+        });
+    }
+
+    document.addEventListener('click', function(event) {
+        var toggle = event.target.closest && event.target.closest('.plantuml-source-toggle');
+        if (toggle) {
+            var figure = toggle.closest('.plantuml-block');
+            var panel = figure && figure.querySelector('.plantuml-source-panel');
+            if (!panel) return;
+            var willShow = panel.hidden;
+            panel.hidden = !willShow;
+            toggle.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+            toggle.textContent = willShow ? '收起源码' : '查看源码';
+            return;
+        }
+
+        var btn = event.target.closest && event.target.closest('.plantuml-copy');
+        if (!btn) return;
+        var block = btn.closest('.plantuml-block');
+        var code = block && block.querySelector('pre code');
+        if (!code) return;
+
+        var original = btn.textContent;
+        copyText(code.textContent).then(function() {
+            btn.textContent = '已复制';
+            setTimeout(function() { btn.textContent = original; }, 1500);
+        }).catch(function() {
+            btn.textContent = '复制失败';
+            setTimeout(function() { btn.textContent = original; }, 1500);
+        });
+    });
+})();

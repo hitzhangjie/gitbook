@@ -90,6 +90,63 @@ gitbook epub [book] [output]
 gitbook mobi [book] [output]
 ```
 
+### PlantUML 渲染（实验特性）
+
+该特性默认关闭，不影响现有功能。开启后，Markdown 中的 PlantUML 图会在构建时渲染为 SVG，`gitbook serve` 和 `gitbook build` 均生效。
+
+在 `book.json` 中开启：
+
+```json
+{
+  "pluginsConfig": {
+    "plantuml": {
+      "enabled": true
+    }
+  }
+}
+```
+
+也可以把 `"plantuml"` 加入 `"plugins"` 数组来开启。支持以下写法：
+
+- ```` ```plantuml ```` 或 ```` ```puml ```` 代码块；
+- 独立的 `@startuml ... @enduml` 代码块（与 VSCode PlantUML 插件的识别方式一致，源码文件本身无需改动）。
+
+渲染后端可选：
+
+| 配置 | 说明 |
+|------|------|
+| `renderer: "auto"`（默认） | 如果找到本地 `plantuml.jar` 且系统有 Java，则本地渲染；否则请求 PlantUML 服务 |
+| `renderer: "local"` | 使用本地 `java -jar plantuml.jar` 渲染，离线可用、源码不外发 |
+| `renderer: "server"` | 请求 PlantUML HTTP 服务渲染 |
+
+可配置项及默认值：
+
+```json
+{
+  "pluginsConfig": {
+    "plantuml": {
+      "enabled": true,
+      "renderer": "auto",
+      "server": "https://www.plantuml.com/plantuml",
+      "jar": "/path/to/plantuml.jar",
+      "timeout": "15s"
+    }
+  }
+}
+```
+
+- `jar` 可配置为相对于书籍根目录的路径；不配置时 `auto` 会依次查找书籍根目录下的 `plantuml.jar` 和 `/usr/share/java/plantuml.jar`。
+- `server` 可指向自建的 PlantUML Server（或兼容服务）；默认使用公共服务器 `https://www.plantuml.com/plantuml`，**这会把 PlantUML 源码发送到第三方服务**，涉及私有内容时请改用本地渲染或自建服务。
+- 环境变量 `GITBOOK_PLANTUML_ENABLED`、`GITBOOK_PLANTUML_RENDERER`、`GITBOOK_PLANTUML_SERVER`、`GITBOOK_PLANTUML_JAR` 会覆盖配置文件中的对应项。
+
+行为说明：
+
+- **渲染失败自动回退**：当服务不可达、超时、语法错误或本地 jar 缺失/执行失败时，构建不会失败，而是回退为显示原始 PlantUML 代码块，并提供「复制源码」按钮，便于拷贝到其他工具中处理。
+- **渲染成功时**：SVG 输出到 `_book/static/plantuml/<hash>.svg`，页面通过相对路径引用；图片右上角有低干扰的「查看源码」按钮，点击后展开可复制的原始代码。在 VSCode 中预览生成的 HTML 时也能正常显示。
+- 渲染结果会按源码做内存缓存，`gitbook serve` 热重载时不会重复请求。
+
+实现说明：PlantUML 官方渲染器是 Java 实现，目前没有可用的纯 Go 渲染库；本特性使用标准库实现了 PlantUML 的 raw DEFLATE + 自定义 Base64 URL 编码直接请求 HTTP 服务，或在配置后调用本地 `java -jar plantuml.jar`，不引入额外 Go 依赖。
+
 ## 命令说明
 
 | 命令 | 说明 | 用法 |
