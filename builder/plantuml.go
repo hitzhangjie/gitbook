@@ -89,7 +89,7 @@ func plantUMLOptionsFromConfig(cfg *book.Config) plantUMLOptions {
 					opts.jar = strings.TrimSpace(v)
 				}
 				if v, ok := m["timeout"]; ok {
-					if d, ok := parsePlantUMLTimeout(v); ok {
+					if d, ok := parsePositiveDuration(v); ok {
 						opts.timeout = d
 					}
 				}
@@ -123,7 +123,7 @@ func plantUMLOptionsFromConfig(cfg *book.Config) plantUMLOptions {
 	return opts
 }
 
-func parsePlantUMLTimeout(v interface{}) (time.Duration, bool) {
+func parsePositiveDuration(v interface{}) (time.Duration, bool) {
 	switch t := v.(type) {
 	case float64:
 		if t > 0 {

@@ -2,13 +2,17 @@ package builder
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/hitzhangjie/gitbook/book"
@@ -22,12 +26,14 @@ import (
 
 // Builder builds a GitBook project
 type Builder struct {
-	Book       *book.Book
-	OutputDir  string
-	template   *template.Template
-	md         goldmark.Markdown
-	searchDocs []searchDoc
-	plantuml   *plantumlRenderer
+	Book         *book.Book
+	OutputDir    string
+	template     *template.Template
+	md           goldmark.Markdown
+	searchDocs   []searchDoc
+	plantuml     *plantumlRenderer
+	d2           *d2Renderer
+	assetVersion string
 }
 
 // NavItem represents a navigation item
@@ -50,12 +56,13 @@ type TOCItem struct {
 
 // PageData represents data for page template
 type PageData struct {
-	Title       string
-	BookTitle   string
-	Content     template.HTML
-	NavTree     []NavItem
-	TOC         []TOCItem
-	CurrentPath string
+	Title        string
+	BookTitle    string
+	Content      template.HTML
+	NavTree      []NavItem
+	TOC          []TOCItem
+	CurrentPath  string
+	AssetVersion string
 }
 
 //go:embed templates/page.html
@@ -99,13 +106,16 @@ func NewBuilder(bookRoot, outputDir string) (*Builder, error) {
 	)
 
 	plantumlOpts := plantUMLOptionsFromConfig(b.Config)
+	d2Opts := d2OptionsFromConfig(b.Config)
 
 	return &Builder{
-		Book:      b,
-		OutputDir: absOutput,
-		template:  tmpl,
-		md:        md,
-		plantuml:  newPlantUMLRenderer(plantumlOpts, b.Root, absOutput),
+		Book:         b,
+		OutputDir:    absOutput,
+		template:     tmpl,
+		md:           md,
+		plantuml:     newPlantUMLRenderer(plantumlOpts, b.Root, absOutput),
+		d2:           newD2Renderer(d2Opts, absOutput),
+		assetVersion: embeddedStaticVersion(),
 	}, nil
 }
 
@@ -212,6 +222,31 @@ func (b *Builder) copyStaticFiles() error {
 	return b.copyEmbeddedFiles(staticFiles, "static", staticDst)
 }
 
+// embeddedStaticVersion hashes the embedded CSS/JS bundle so pages reference a
+// fresh asset URL whenever the static files change, avoiding stale browser caches.
+func embeddedStaticVersion() string {
+	var paths []string
+	_ = fs.WalkDir(staticFiles, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		paths = append(paths, p)
+		return nil
+	})
+	sort.Strings(paths)
+
+	h := sha256.New()
+	for _, p := range paths {
+		data, err := staticFiles.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		h.Write([]byte(p))
+		h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
 func (b *Builder) copyEmbeddedFiles(fs embed.FS, srcDir, dstDir string) error {
 	entries, err := fs.ReadDir(srcDir)
 	if err != nil {
@@ -300,12 +335,13 @@ func (b *Builder) generateChapters(chapters []book.Chapter, basePath string, nav
 		}
 
 		pageData := PageData{
-			Title:       chapter.Title,
-			BookTitle:   bookTitle,
-			Content:     template.HTML(html),
-			NavTree:     activeNavTree,
-			TOC:         toc,
-			CurrentPath: relPath,
+			Title:        chapter.Title,
+			BookTitle:    bookTitle,
+			Content:      template.HTML(html),
+			NavTree:      activeNavTree,
+			TOC:          toc,
+			CurrentPath:  relPath,
+			AssetVersion: b.assetVersion,
 		}
 
 		fullHTML, err := b.renderTemplate(pageData)
@@ -368,12 +404,13 @@ func (b *Builder) generateIndex() error {
 	}
 
 	pageData := PageData{
-		Title:       title,
-		BookTitle:   bookTitle,
-		Content:     content,
-		NavTree:     navTree,
-		TOC:         toc,
-		CurrentPath: "index.html",
+		Title:        title,
+		BookTitle:    bookTitle,
+		Content:      content,
+		NavTree:      navTree,
+		TOC:          toc,
+		CurrentPath:  "index.html",
+		AssetVersion: b.assetVersion,
 	}
 
 	fullHTML, err := b.renderTemplate(pageData)
@@ -410,6 +447,9 @@ func (b *Builder) markdownToHTML(md string, pagePath string) (string, error) {
 	out := buf.String()
 	if b.plantuml != nil {
 		out = b.plantuml.renderDiagramHTML(out, pagePath)
+	}
+	if b.d2 != nil {
+		out = b.d2.renderDiagramHTML(out, pagePath)
 	}
 	return out, nil
 }

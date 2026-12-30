@@ -25,7 +25,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v={{.AssetVersion}}">
 </head>
 <body>
     <div class="layout">
@@ -175,8 +175,8 @@
             </div>
         </div>
     </div>
-    <script src="/static/app.js"></script>
-    <script src="/static/search.js"></script>
+    <script src="/static/app.js?v={{.AssetVersion}}"></script>
+    <script src="/static/search.js?v={{.AssetVersion}}"></script>
 </body>
 </html>
 

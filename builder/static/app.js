@@ -1335,7 +1335,7 @@ function notifyGitbookPage() {
 })();
 
 
-// PlantUML 源码复制（实验特性）：事件委托，兼容热重载替换后的 DOM
+// PlantUML / D2 源码复制（实验特性）：事件委托，兼容热重载替换后的 DOM
 (function() {
     function copyText(text) {
         if (navigator.clipboard && window.isSecureContext) {
@@ -1363,10 +1363,10 @@ function notifyGitbookPage() {
     }
 
     document.addEventListener('click', function(event) {
-        var toggle = event.target.closest && event.target.closest('.plantuml-source-toggle');
+        var toggle = event.target.closest && event.target.closest('.plantuml-source-toggle, .d2-source-toggle');
         if (toggle) {
-            var figure = toggle.closest('.plantuml-block');
-            var panel = figure && figure.querySelector('.plantuml-source-panel');
+            var figure = toggle.closest('.plantuml-block, .d2-block');
+            var panel = figure && figure.querySelector('.plantuml-source-panel, .d2-source-panel');
             if (!panel) return;
             var willShow = panel.hidden;
             panel.hidden = !willShow;
@@ -1375,9 +1375,9 @@ function notifyGitbookPage() {
             return;
         }
 
-        var btn = event.target.closest && event.target.closest('.plantuml-copy');
+        var btn = event.target.closest && event.target.closest('.plantuml-copy, .d2-copy');
         if (!btn) return;
-        var block = btn.closest('.plantuml-block');
+        var block = btn.closest('.plantuml-block, .d2-block');
         var code = block && block.querySelector('pre code');
         if (!code) return;
 

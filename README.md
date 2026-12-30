@@ -147,6 +147,55 @@ gitbook mobi [book] [output]
 
 实现说明：PlantUML 官方渲染器是 Java 实现，目前没有可用的纯 Go 渲染库；本特性使用标准库实现了 PlantUML 的 raw DEFLATE + 自定义 Base64 URL 编码直接请求 HTTP 服务，或在配置后调用本地 `java -jar plantuml.jar`，不引入额外 Go 依赖。
 
+### D2 渲染（实验特性）
+
+该特性默认关闭，不影响现有功能。开启后，Markdown 中的 D2 图会在构建时渲染为 SVG，`gitbook serve` 和 `gitbook build` 均生效。
+
+在 `book.json` 中开启：
+
+```json
+{
+  "pluginsConfig": {
+    "d2": {
+      "enabled": true
+    }
+  }
+}
+```
+
+也可以把 `"d2"` 加入 `"plugins"` 数组来开启。支持 ```` ```d2 ```` 和 ```` ```d2lang ```` 代码块。
+
+可配置项及默认值：
+
+```json
+{
+  "pluginsConfig": {
+    "d2": {
+      "enabled": true,
+      "layout": "dagre",
+      "theme": "default",
+      "pad": 16,
+      "timeout": "15s"
+    }
+  }
+}
+```
+
+- `layout`：**布局引擎**，可选 `dagre`（D2 默认）、`elk` 或 `tala`；不配置时遵循 D2 源码中的 `vars.d2-config.layout-engine`，最终默认使用 `dagre`。注意这里不是 D2 源码里的 `layout: grid/sequence/...` 等图内布局模式。
+- `theme`：主题，可填主题名称（如 `Grape Soda`、`grape-soda`）或数字 ID（默认 `0`，即 `Neutral Default`）；不配置时遵循 D2 源码中的主题配置。
+- `pad`：图表内容四周的留白像素数，默认 `16`（D2 原生默认是 `100`，在文档中会让小图显得很大、留白过多）；设为 `0` 可完全去掉留白，设为 `100` 可恢复 D2 原生效果。
+- `timeout`：单张图的渲染超时时间，默认 `15s`。
+- 环境变量 `GITBOOK_D2_ENABLED`、`GITBOOK_D2_LAYOUT`、`GITBOOK_D2_THEME`、`GITBOOK_D2_PAD`、`GITBOOK_D2_TIMEOUT` 会覆盖配置文件中的对应项。
+
+行为说明：
+
+- **完全进程内渲染**：通过 D2 官方 Go 库 `d2lib` 在 `gitbook` 进程内完成解析、布局和 SVG 生成，**不需要安装 `d2` 二进制**，也不依赖任何外部服务；离线可用，源码不会外发。
+- **渲染失败自动回退**：当语法错误、配置了不支持的主题/布局或超时等导致渲染失败时，构建不会失败，而是回退为显示原始 D2 代码块，并提供「复制源码」按钮。
+- **渲染成功时**：SVG 输出到 `_book/static/d2/<hash>.svg`，页面通过相对路径引用；SVG 会写入自然像素宽高，页面只在容器放不下时按比例缩小，避免小图被拉伸放大；图片右上角有「查看源码」按钮，点击后展开可复制的原始代码。
+- 渲染结果会按源码做内存缓存，`gitbook serve` 热重载时不会重复渲染。
+
+实现说明：D2 没有单独的二进制调用路径，统一使用 Go 库 `github.com/d2lang/d2/d2lib`（v0.12.1）进程内渲染，`dagre`、`elk`、`tala` 三种布局引擎均内置在该库中，无需安装任何外部插件或 `d2` 二进制。由于该版本要求 Go 1.27.4+，项目构建环境需使用 Go 1.27.4 或更高版本（Go 1.21+ 默认的 `GOTOOLCHAIN=auto` 会自动下载所需工具链）。出于安全考虑未启用 D2 的文件 import（`...@file`），图中内容请直接写在代码块内。
+
 ## 命令说明
 
 | 命令 | 说明 | 用法 |
@@ -182,7 +231,7 @@ gitbook/
 
 ## 技术栈
 
-- **后端**: Go 1.24+
+- **后端**: Go 1.27.4+
 - **前端**: 原生 JavaScript + CSS
 - **依赖管理**: Go Modules
 - **命令行框架**: Cobra
@@ -191,7 +240,7 @@ gitbook/
 
 ### 环境要求
 
-- Go 1.24 或更高版本
+- Go 1.27.4 或更高版本（D2 依赖要求）
 
 ### 构建
 
