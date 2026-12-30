@@ -43,6 +43,15 @@ gitbook init
 - `README.md` - 书籍介绍
 - `SUMMARY.md` - 目录结构
 
+默认只生成最小配置（标题、作者和空的 `plugins` 列表），不会写入各插件的配置项。如果想在初始化时直接启用插件，可以使用：
+
+```bash
+# 初始化并启用 PlantUML、D2 渲染
+gitbook init --plugins plantuml,d2
+```
+
+初始化之后也可以随时用 `gitbook plugins` 命令开启或修改插件配置，见下文「插件管理」。
+
 ### 本地预览
 
 ```bash
@@ -89,6 +98,93 @@ gitbook epub [book] [output]
 # 导出 MOBI
 gitbook mobi [book] [output]
 ```
+
+### 配置 book.json
+
+除了直接编辑 `book.json`，也可以用 `gitbook config` 命令查看和修改完整配置。所有子命令都支持 `-b/--book` 指定书籍目录，默认为当前目录。
+
+```bash
+# 查看完整的 book.json（格式化输出）
+gitbook config show
+
+# 读取某个配置项，路径用点号分隔
+gitbook config get title
+gitbook config get pluginsConfig.d2.layout
+gitbook config get plugins.0
+
+# 修改配置项，不存在的中间对象会自动创建
+gitbook config set title "我的书"
+gitbook config set description "一本书"
+gitbook config set language zh-cn
+gitbook config set structure.readme README.md
+gitbook config set plugins '["plantuml","d2"]'
+gitbook config set pluginsConfig.d2.pad 24
+
+# 删除配置项
+gitbook config unset description
+
+# 用 $VISUAL / $EDITOR / vi 直接打开 book.json，保存退出后校验 JSON
+gitbook config edit
+
+# 在其它目录操作某本书
+gitbook config show --book ./my-book
+```
+
+`config set` 会优先把值按 JSON 解析：`true`/`false`、数字、数组、对象和带引号的字符串会保存为对应 JSON 类型，其余内容按普通字符串保存；加上 `--string` 可强制按字符串保存。对已知字段会做类型校验（例如 `title` 必须是字符串、`plugins` 必须是字符串数组），对 `pluginsConfig` 中已知插件的配置项也会按插件参数校验。修改时 `book.json` 中本工具不认识的字段会被保留。
+
+### 插件管理
+
+#### 终端可视化配置
+
+直接运行 `gitbook plugins`（或 `gitbook plugins ui`）会打开交互式终端界面：
+
+```bash
+gitbook plugins
+# 或指定书籍目录
+gitbook plugins ui --book ./my-book
+```
+
+界面左侧列出所有内置插件及启用状态，右侧显示当前插件的全部可配置项，每个配置项都有对应的交互控件：
+
+| 配置项类型 | 界面控件 | 操作方式 |
+|------|------|------|
+| 开关（如 `enabled`） | `[ 开启 ]` / `[ 关闭 ]` 切换 | `Space` 或 `Enter` 切换；在插件列表按 `Space` 可直接启用/禁用插件 |
+| 枚举（如 `renderer`、`layout`） | `◀ 值 ▶` 选择器 | `←/→` 快速切换，`Enter` 打开下拉列表 |
+| 主题（`d2.theme`） | 带主题列表的下拉选择 | `Enter` 打开下拉列表，`↑/↓` 选择，`Enter` 确认，`Esc` 取消 |
+| 数值（如 `d2.pad`） | 进度条式 slider | `←/→` 按步长调整，`Enter` 输入精确数值 |
+| 时长（如 `timeout`） | 秒数 slider | `←/→` 调整，`Enter` 手动输入（如 `15s`、`2m`） |
+| 文本（如 `server`、`jar`） | 行内输入框 | `Enter` 进入编辑，`Backspace` 删除，`Enter` 确认，`Esc` 取消 |
+
+页面底部会显示当前选中项的说明和快捷键提示。配置修改后会立即写回 `book.json`；`Esc` 返回插件列表，`q` 退出，`Ctrl+C` 随时退出。窗口大小至少需要 70x12。
+
+#### 非交互命令
+
+内置插件也支持通过 `gitbook plugins` 子命令管理，配置会写入 `book.json` 的 `plugins` 和 `pluginsConfig`：
+
+```bash
+# 查看已支持的插件及启用状态
+gitbook plugins list
+
+# 查看某个插件的当前配置和默认值
+gitbook plugins show d2
+
+# 启用 / 禁用插件
+gitbook plugins enable plantuml
+gitbook plugins disable d2
+
+# 修改插件参数（会校验取值）
+gitbook plugins set d2 layout elk
+gitbook plugins set d2 theme "Grape Soda"
+gitbook plugins set d2 pad 24
+gitbook plugins set d2 timeout 20s
+gitbook plugins set plantuml renderer local
+gitbook plugins set plantuml jar ./plantuml.jar
+
+# 删除某个插件参数，恢复默认值
+gitbook plugins unset d2 theme
+```
+
+启用插件会同时把它加入 `plugins` 数组并设置 `pluginsConfig.<name>.enabled` 为 `true`；禁用则从 `plugins` 数组移除并设置 `enabled` 为 `false`，其它配置项会保留。也可以在任意书籍目录下加 `--book ./my-book` 操作指定书籍。通用的 `gitbook config set pluginsConfig.d2.layout elk` 同样可以修改插件配置，但不会自动校验取值，推荐使用 `gitbook plugins set`。
 
 ### PlantUML 渲染（实验特性）
 
@@ -200,9 +296,11 @@ gitbook mobi [book] [output]
 
 | 命令 | 说明 | 用法 |
 |------|------|------|
-| `init` | 初始化一个新的 GitBook 项目 | `gitbook init [directory]` |
+| `init` | 初始化一个新的 GitBook 项目 | `gitbook init [--plugins plantuml,d2] [directory]` |
 | `serve` | 启动本地预览服务器 | `gitbook serve [book]` |
 | `build` | 构建静态网站 | `gitbook build [book] [output]` |
+| `config` | 查看/编辑完整的 book.json 配置 | `gitbook config show\|get\|set\|unset\|edit` |
+| `plugins` | 管理内置插件配置（默认打开终端可视化界面） | `gitbook plugins [ui\|list\|show\|enable\|disable\|set\|unset]` |
 | `pdf` | 导出为 PDF 格式 | `gitbook pdf [book] [output]` |
 | `epub` | 导出为 EPUB 格式 | `gitbook epub [book] [output]` |
 | `mobi` | 导出为 MOBI 格式 | `gitbook mobi [book] [output]` |
@@ -218,11 +316,14 @@ gitbook/
 │   │   ├── cmd_init.go
 │   │   ├── cmd_serve.go
 │   │   ├── cmd_build.go
+│   │   ├── cmd_config.go
+│   │   ├── cmd_plugins.go
 │   │   ├── cmd_pdf.go
 │   │   ├── cmd_epub.go
 │   │   ├── cmd_mobi.go
 │   │   └── cmd_version.go
 │   ├── book/            # 书籍配置和解析
+│   ├── plugins/         # 内置插件元数据与参数校验
 │   ├── builder/          # 静态网站构建器
 │   ├── server/           # 本地预览服务器
 │   └── ebook/            # 电子书生成器

@@ -20,6 +20,8 @@ func RegisterCommands(rootCmd *cobra.Command) {
 	rootCmd.AddCommand(NewEPUBCommand())
 	rootCmd.AddCommand(NewMOBICommand())
 	rootCmd.AddCommand(NewInitCommand())
+	rootCmd.AddCommand(NewConfigCommand())
+	rootCmd.AddCommand(NewPluginsCommand())
 }
 
 // getBookRoot returns the book root directory

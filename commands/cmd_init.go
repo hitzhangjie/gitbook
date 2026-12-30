@@ -4,15 +4,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/hitzhangjie/gitbook/book"
+	"github.com/hitzhangjie/gitbook/plugins"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
 // NewInitCommand creates the init command
 func NewInitCommand() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "init [book]",
 		Short: "Setup and initialize a book",
 		Long:  "Initialize a book structure in the current directory or specified directory",
@@ -20,6 +22,8 @@ func NewInitCommand() *cobra.Command {
 			runCommand("init", cmd.Flags(), args)
 		},
 	}
+	cmd.Flags().StringSlice("plugins", nil, "plugins to enable during initialization (comma-separated, e.g. plantuml,d2)")
+	return cmd
 }
 
 func handleInit(bookRoot string, fset *pflag.FlagSet, args []string) error {
@@ -27,11 +31,36 @@ func handleInit(bookRoot string, fset *pflag.FlagSet, args []string) error {
 	if len(args) > 0 {
 		initDir = args[0]
 	}
-	return doInit(initDir)
+	pluginNames, _ := fset.GetStringSlice("plugins")
+	return doInitWithPlugins(initDir, pluginNames)
 }
 
 // doInit initializes a new GitBook project
 func doInit(bookRoot string) error {
+	return doInitWithPlugins(bookRoot, nil)
+}
+
+// doInitWithPlugins initializes a new GitBook project and optionally enables
+// the given built-in plugins in book.json.
+func doInitWithPlugins(bookRoot string, pluginNames []string) error {
+	// Validate plugin names before creating any files.
+	var selected []plugins.Plugin
+	seen := map[string]bool{}
+	for _, raw := range pluginNames {
+		for _, name := range strings.Split(raw, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" || seen[strings.ToLower(name)] {
+				continue
+			}
+			p, ok := plugins.Find(name)
+			if !ok {
+				return fmt.Errorf("unknown plugin %q (supported: %s)", name, strings.Join(plugins.Names(), ", "))
+			}
+			seen[strings.ToLower(p.Name)] = true
+			selected = append(selected, p)
+		}
+	}
+
 	absRoot, err := filepath.Abs(bookRoot)
 	if err != nil {
 		return err
@@ -55,6 +84,15 @@ func doInit(bookRoot string) error {
 		Title:   "My Book",
 		Author:  "",
 		Plugins: []string{},
+	}
+	if len(selected) > 0 {
+		config.PluginsConfig = map[string]interface{}{}
+		for _, p := range selected {
+			config.Plugins = append(config.Plugins, p.Name)
+			config.PluginsConfig[p.Name] = map[string]interface{}{
+				"enabled": true,
+			}
+		}
 	}
 
 	if err := book.SaveConfig(configPath, config); err != nil {
